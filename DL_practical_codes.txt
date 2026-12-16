@@ -1,0 +1,205 @@
+# DEEP LEARNING PRACTICALS
+# Run each program separately (Google Colab is easiest; keep internet on).
+
+# =====================================================
+# 1. FEEDFORWARD NEURAL NETWORK (MNIST, SGD)
+# =====================================================
+# a. Import packages
+import tensorflow as tf
+from tensorflow.keras import layers, models
+import matplotlib.pyplot as plt
+
+# b. Load data and scale pixels to 0-1
+(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()
+x_train, x_test = x_train / 255.0, x_test / 255.0
+
+# c. Define network
+model = models.Sequential([
+    layers.Input(shape=(28, 28)),
+    layers.Flatten(),
+    layers.Dense(128, activation='relu'),
+    layers.Dense(10, activation='softmax')
+])
+
+# d. Train with SGD
+model.compile(optimizer='sgd', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+history = model.fit(x_train, y_train, epochs=10, validation_data=(x_test, y_test))
+
+# e. Evaluate
+loss, acc = model.evaluate(x_test, y_test)
+print("Test accuracy:", acc)
+
+# f. Plot loss and accuracy
+plt.plot(history.history['loss'], label='loss')
+plt.plot(history.history['accuracy'], label='accuracy')
+plt.xlabel('Epoch')
+plt.legend()
+plt.show()
+
+
+# =====================================================
+# 2. IMAGE CLASSIFICATION (CNN, Fashion MNIST)
+# =====================================================
+import tensorflow as tf
+from tensorflow.keras import layers, models
+
+# a. Load and preprocess
+(x_train, y_train), (x_test, y_test) = tf.keras.datasets.fashion_mnist.load_data()
+x_train = x_train.reshape(-1, 28, 28, 1) / 255.0
+x_test = x_test.reshape(-1, 28, 28, 1) / 255.0
+
+# b. Define model
+model = models.Sequential([
+    layers.Input(shape=(28, 28, 1)),
+    layers.Conv2D(32, 3, activation='relu'),
+    layers.MaxPooling2D(),
+    layers.Conv2D(64, 3, activation='relu'),
+    layers.MaxPooling2D(),
+    layers.Flatten(),
+    layers.Dense(64, activation='relu'),
+    layers.Dense(10, activation='softmax')
+])
+
+# c. Train
+model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(x_train, y_train, epochs=5, validation_split=0.1)
+
+# d. Estimate performance
+loss, acc = model.evaluate(x_test, y_test)
+print("Test accuracy:", acc)
+
+
+# =====================================================
+# 3. ANOMALY DETECTION USING AUTOENCODER (ECG data)
+# =====================================================
+# a. Import libraries
+import numpy as np
+import pandas as pd
+from tensorflow.keras import layers, models
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score
+
+# b. Access dataset (last column: 1 = normal, 0 = anomaly)
+url = "http://storage.googleapis.com/download.tensorflow.org/data/ecg.csv"
+data = pd.read_csv(url, header=None).values
+X, y = data[:, :-1], data[:, -1]
+x_train, x_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+
+# Scale to 0-1
+low, high = x_train.min(), x_train.max()
+x_train = (x_train - low) / (high - low)
+x_test = (x_test - low) / (high - low)
+
+# Train only on normal data
+normal = x_train[y_train == 1]
+
+# c. Encoder -> latent representation
+encoder = models.Sequential([
+    layers.Input(shape=(140,)),
+    layers.Dense(32, activation='relu'),
+    layers.Dense(8, activation='relu')
+])
+
+# d. Decoder -> original input
+decoder = models.Sequential([
+    layers.Input(shape=(8,)),
+    layers.Dense(32, activation='relu'),
+    layers.Dense(140, activation='sigmoid')
+])
+
+autoencoder = models.Sequential([encoder, decoder])
+
+# e. Compile and train
+autoencoder.compile(optimizer='adam', loss='mae', metrics=['mse'])
+autoencoder.fit(normal, normal, epochs=20, batch_size=64)
+
+# High reconstruction error = anomaly
+train_error = np.mean(np.abs(autoencoder.predict(normal) - normal), axis=1)
+threshold = train_error.mean() + train_error.std()
+
+test_error = np.mean(np.abs(autoencoder.predict(x_test) - x_test), axis=1)
+pred = (test_error < threshold).astype(int)   # 1 = normal, 0 = anomaly
+
+print("Threshold:", threshold)
+print("Accuracy:", accuracy_score(y_test, pred))
+
+
+# =====================================================
+# 4. CONTINUOUS BAG OF WORDS (CBOW)
+# =====================================================
+import numpy as np
+from tensorflow.keras import layers, models
+
+# a. Data preparation
+text = "deep learning is a part of machine learning and machine learning is a part of artificial intelligence"
+words = text.split()
+vocab = sorted(set(words))
+word_to_id = {w: i for i, w in enumerate(vocab)}
+
+# b. Generate training data (2 words before + 2 words after)
+X, y = [], []
+for i in range(2, len(words) - 2):
+    context = words[i-2:i] + words[i+1:i+3]
+    X.append([word_to_id[w] for w in context])
+    y.append(word_to_id[words[i]])
+X, y = np.array(X), np.array(y)
+
+# c. Train model
+model = models.Sequential([
+    layers.Input(shape=(4,)),
+    layers.Embedding(len(vocab), 10),
+    layers.GlobalAveragePooling1D(),
+    layers.Dense(len(vocab), activation='softmax')
+])
+model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(X, y, epochs=200, verbose=0)
+
+# d. Output
+test = ["deep", "learning", "a", "part"]
+ids = np.array([[word_to_id[w] for w in test]])
+print("Context:", test)
+print("Predicted word:", vocab[np.argmax(model.predict(ids))])
+
+
+# =====================================================
+# 5. TRANSFER LEARNING (MobileNetV2, CIFAR-10)
+# =====================================================
+import tensorflow as tf
+from tensorflow.keras import layers, models
+
+# Small part of the data, so it runs fast
+(x_train, y_train), (x_test, y_test) = tf.keras.datasets.cifar10.load_data()
+x_train, y_train = x_train[:5000], y_train[:5000]
+x_test, y_test = x_test[:1000], y_test[:1000]
+
+# a. Load pre-trained model (trained on ImageNet)
+base = tf.keras.applications.MobileNetV2(input_shape=(96, 96, 3), include_top=False, weights='imagenet')
+
+# b. Freeze layers
+base.trainable = False
+
+# c. Add custom classifier
+inputs = layers.Input(shape=(32, 32, 3))
+x = layers.Resizing(96, 96)(inputs)
+x = layers.Rescaling(1/127.5, offset=-1)(x)
+x = base(x, training=False)
+x = layers.GlobalAveragePooling2D()(x)
+x = layers.Dense(128, activation='relu')(x)
+x = layers.Dropout(0.2)(x)
+outputs = layers.Dense(10, activation='softmax')(x)
+model = models.Model(inputs, outputs)
+
+# d. Train classifier layers
+model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(x_train, y_train, epochs=5, validation_split=0.1)
+
+# e. Fine-tune: unfreeze last 20 layers, use small learning rate
+base.trainable = True
+for layer in base.layers[:-20]:
+    layer.trainable = False
+
+model.compile(optimizer=tf.keras.optimizers.Adam(1e-5), loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(x_train, y_train, epochs=3, validation_split=0.1)
+
+loss, acc = model.evaluate(x_test, y_test)
+print("Test accuracy:", acc)
