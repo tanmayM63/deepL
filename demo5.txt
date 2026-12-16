@@ -1,0 +1,39 @@
+import tensorflow as tf
+from tensorflow.keras import layers, models
+
+# Small part of the data, so it runs fast
+(x_train, y_train), (x_test, y_test) = tf.keras.datasets.cifar10.load_data()
+x_train, y_train = x_train[:5000], y_train[:5000]
+x_test, y_test = x_test[:1000], y_test[:1000]
+
+# a. Load pre-trained model (trained on ImageNet)
+base = tf.keras.applications.MobileNetV2(input_shape=(96, 96, 3), include_top=False, weights='imagenet')
+
+# b. Freeze layers
+base.trainable = False
+
+# c. Add custom classifier
+inputs = layers.Input(shape=(32, 32, 3))
+x = layers.Resizing(96, 96)(inputs)
+x = layers.Rescaling(1/127.5, offset=-1)(x)
+x = base(x, training=False)
+x = layers.GlobalAveragePooling2D()(x)
+x = layers.Dense(128, activation='relu')(x)
+x = layers.Dropout(0.2)(x)
+outputs = layers.Dense(10, activation='softmax')(x)
+model = models.Model(inputs, outputs)
+
+# d. Train classifier layers
+model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(x_train, y_train, epochs=5, validation_split=0.1)
+
+# e. Fine-tune: unfreeze last 20 layers, use small learning rate
+base.trainable = True
+for layer in base.layers[:-20]:
+    layer.trainable = False
+
+model.compile(optimizer=tf.keras.optimizers.Adam(1e-5), loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(x_train, y_train, epochs=3, validation_split=0.1)
+
+loss, acc = model.evaluate(x_test, y_test)
+print("Test accuracy:", acc)

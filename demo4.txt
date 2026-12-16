@@ -1,0 +1,32 @@
+import numpy as np
+from tensorflow.keras import layers, models
+
+# a. Data preparation
+text = "deep learning is a part of machine learning and machine learning is a part of artificial intelligence"
+words = text.split()
+vocab = sorted(set(words))
+word_to_id = {w: i for i, w in enumerate(vocab)}
+
+# b. Generate training data (2 words before + 2 words after)
+X, y = [], []
+for i in range(2, len(words) - 2):
+    context = words[i-2:i] + words[i+1:i+3]
+    X.append([word_to_id[w] for w in context])
+    y.append(word_to_id[words[i]])
+X, y = np.array(X), np.array(y)
+
+# c. Train model
+model = models.Sequential([
+    layers.Input(shape=(4,)),
+    layers.Embedding(len(vocab), 10),
+    layers.GlobalAveragePooling1D(),
+    layers.Dense(len(vocab), activation='softmax')
+])
+model.compile(optimizer='adam', loss='sparse_categorical_crossentropy', metrics=['accuracy'])
+model.fit(X, y, epochs=200, verbose=0)
+
+# d. Output
+test = ["deep", "learning", "a", "part"]
+ids = np.array([[word_to_id[w] for w in test]])
+print("Context:", test)
+print("Predicted word:", vocab[np.argmax(model.predict(ids))])
